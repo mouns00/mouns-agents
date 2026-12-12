@@ -65,8 +65,11 @@ def entreprises(ao):  # Agent 8 : pour chaque opportunite, 3 entreprises capable
     except Exception: return "(selection illisible)"
     for c in choix[:5]:
         try:
-            q = urllib.parse.urlencode({"q": c["activite"], "departement": c["departement"], "etat_administratif": "A", "per_page": 3})
-            rs = get("https://recherche-entreprises.api.gouv.fr/search?" + q)["results"]
+            rs = []
+            for mot in (c["activite"], c["activite"].split()[0]):  # si rien : mot plus large
+                q = urllib.parse.urlencode({"q": mot, "departement": c["departement"], "etat_administratif": "A", "per_page": 3})
+                rs = get("https://recherche-entreprises.api.gouv.fr/search?" + q)["results"]
+                if rs: break
             l = [f"  - {e['nom_complet']} ({e['siege'].get('adresse', '')}) https://annuaire-entreprises.data.gouv.fr/entreprise/{e['siren']}" for e in rs]
         except Exception as e: l = [f"  - (erreur annuaire: {e})"]
         out.append(f"* {c['ao']} -> {c['activite']} ({c['departement']})\n" + "\n".join(l))
