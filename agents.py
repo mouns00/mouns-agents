@@ -1,13 +1,16 @@
 """MOUNS AGENTS v1 - equipe d'agents gratuite (GitHub Actions + GitHub Models, sans cle API).
 Rien n'est envoye a des tiers : tout finit dans un rapport (issue GitHub) que Mouns valide."""
-import os, json, datetime, urllib.request, urllib.parse
+import os, json, datetime, urllib.request, urllib.parse, urllib.error
 TOK = os.environ["GITHUB_TOKEN"]; REPO = os.environ["GITHUB_REPOSITORY"]
 CFG = json.load(open("config.json"))
 
 def get(url, data=None, headers={}):
     r = urllib.request.Request(url, data=json.dumps(data).encode() if data else None,
                                headers={"Content-Type": "application/json", **headers})
-    return json.load(urllib.request.urlopen(r, timeout=60))
+    try: t = urllib.request.urlopen(r, timeout=120).read().decode()
+    except urllib.error.HTTPError as e: raise RuntimeError(f"{url} -> {e.code} {e.read().decode()[:300]}")
+    try: return json.loads(t)
+    except Exception: raise RuntimeError(f"{url} -> reponse non JSON: {t[:300]!r}")
 
 def llm(prompt):  # GitHub Models : gratuit avec le jeton GitHub
     r = get("https://models.github.ai/inference/chat/completions",
