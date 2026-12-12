@@ -69,7 +69,7 @@ def detecter_secteur(texte):
 
 def recuperer_avis():
     """Interroge l'API data.economie.gouv.fr pour extraire les avis recents."""
-    base_url = "https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/boamp/records"
+    base_url = "https://boamp-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/boamp/records"
 
     # Recherche sur les termes transport et nettoyage, triee par parution recente
     params = {
