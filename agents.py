@@ -70,10 +70,10 @@ def entreprises(ao):  # Agent 8 : pour chaque opportunite, 3 entreprises capable
 def main():
     lance = lanceur()
     ao, gh = veille(), idees()
-    ent = entreprises(ao)
+    ent = entreprises(ao); print(ent)
     p = CFG["profil"]
     ana = llm(f"""Tu es l'equipe d'agents de Mouns ({p}). En francais simple, sans inventer de faits.
-1) AGENT CORRESPONDANCE : voici les 5 meilleurs appels d'offres et des entreprises reelles trouvees dans l'annuaire public ; pour chacun, laquelle contacter en premier et pourquoi.
+1) AGENT CORRESPONDANCE : voici les 5 meilleurs appels d'offres et des entreprises reelles trouvees dans l'annuaire public ; pour chacun, laquelle contacter en premier et pourquoi. N'utilise QUE les entreprises de la liste (jamais de nom invente) et recopie leur lien annuaire ; si la liste est vide ou en erreur, ecris-le.
 2) AGENT REDACTION : pour chacun, un message court (5 lignes) pret a copier, adresse a cette entreprise par son nom : Mouns leur apporte ce marche, prepare le dossier si besoin, et ne touche une commission (3 a 5 %) que si le marche est gagne.
 OPPORTUNITES + ENTREPRISES :\n""" + ent + """
 3) AGENT IDEES : parmi ces projets GitHub, les 3 dont on peut s'inspirer pour gagner de l'argent ; pour chacun : ce qu'il fait, comment l'ameliorer, comment le monetiser, difficulte (1-5), risques legaux.
@@ -81,7 +81,7 @@ OPPORTUNITES + ENTREPRISES :\n""" + ent + """
 5) PROPOSITION DU JOUR : choisis UNE idee (parmi le 3) realisable en un seul script Python sans cle API, avec seulement des donnees publiques gratuites, qui produit chaque jour un resultat utile pour gagner de l'argent (liste d'opportunites, analyse...). Termine OBLIGATOIREMENT par un bloc ```json {{"nom": "nom-court-sans-espace", "objectif": "...", "sources": ["url publique"], "sortie": "ce que le script affiche"}} ```.
 APPELS D'OFFRES :\n""" + "\n".join(ao[:60]) + "\nPROJETS GITHUB :\n" + "\n".join(gh))
     corps = ("**Reponds `OK` en commentaire pour tout autoriser** : l'agent Constructeur fabrique la proposition du jour, la teste et l'ajoute aux automatisations qui tournent chaque matin.\n\n"
-             + ana + "\n\n## Resultats des automatisations en service\n" + lance + "\n\n---\n<details><summary>Donnees brutes</summary>\n\n" + "\n".join("- " + x for x in ao + gh) + "\n</details>")
+             + ana + "\n\n## Entreprises trouvees (annuaire public)\n" + ent + "\n\n## Resultats des automatisations en service\n" + lance + "\n\n---\n<details><summary>Donnees brutes</summary>\n\n" + "\n".join("- " + x for x in ao + gh) + "\n</details>")
     get(f"https://api.github.com/repos/{REPO}/issues", {"title": f"Rapport des agents {datetime.date.today()}", "body": corps[:60000]},
         {"Authorization": f"Bearer {TOK}"})
 
