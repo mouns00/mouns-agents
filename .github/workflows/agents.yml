@@ -1,0 +1,13 @@
+name: Agents Mouns
+on:
+  schedule: [{cron: "17 5 * * *"}]   # chaque matin ~6h17 heure de Paris
+  workflow_dispatch:
+permissions: {contents: read, issues: write, models: read}
+concurrency: {group: agents}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python agents.py
+        env: {GITHUB_TOKEN: "${{ github.token }}"}

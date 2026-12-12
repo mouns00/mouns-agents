@@ -1,0 +1,14 @@
+name: Constructeur (apres OK de Mouns)
+on: {issue_comment: {types: [created]}}
+permissions: {contents: write, issues: write, models: read}
+jobs:
+  build:
+    if: github.event.comment.user.login == github.repository_owner && startsWith(github.event.comment.body, 'OK') && startsWith(github.event.issue.title, 'Rapport des agents')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python constructeur.py
+        env: {GITHUB_TOKEN: "${{ github.token }}"}
+      - run: |
+          git config user.name agents-bot; git config user.email agents@bot
+          git add automatisations; git commit -m "Constructeur : nouvelle automatisation" || true; git push

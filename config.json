@@ -1,0 +1,6 @@
+{
+  "profil": "entrepreneur a Avignon, Fact Sante M&A (transport medical), apporteur d'affaires PME paye au succes",
+  "modele": "openai/gpt-4.1-mini",
+  "mots_cles": ["transport sanitaire", "transport d'echantillons", "nettoyage", "transport de personnes", "logiciel"],
+  "requete_ted": "notice-title~(\"medical transport\" OR \"patient transport\" OR cleaning) AND publication-date>=today(-3)"
+}
