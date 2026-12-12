@@ -13,13 +13,18 @@ def get(url, data=None, headers={}):
     except Exception: raise RuntimeError(f"{url} -> reponse non JSON: {t[:300]!r}")
 
 def llm(prompt):  # Google Gemini, palier gratuit (cle gratuite AI Studio dans le secret GEMINI_API_KEY)
+    import time
     k = os.environ["GEMINI_API_KEY"]; base = "https://generativelanguage.googleapis.com/v1beta/"
     body = {"contents": [{"parts": [{"text": prompt}]}]}
-    try: r = get(f"{base}models/{CFG['modele']}:generateContent?key={k}", body)
-    except RuntimeError:  # nom de modele perime : prend le premier modele "flash" disponible
-        ms = [m["name"] for m in get(f"{base}models?key={k}")["models"] if "flash" in m["name"] and "generateContent" in m.get("supportedGenerationMethods", [])]
-        r = get(f"{base}{ms[0]}:generateContent?key={k}", body)
-    return r["candidates"][0]["content"]["parts"][0]["text"]
+    noms = [f"models/{CFG['modele']}"]
+    try: noms += [m["name"] for m in get(f"{base}models?key={k}")["models"] if "flash" in m["name"] and not any(x in m["name"] for x in ("tts", "image", "audio", "live", "embedding"))
+                  and "generateContent" in m.get("supportedGenerationMethods", [])]
+    except Exception: pass
+    err = None
+    for essai in range(6):  # serveur surcharge (503/429) : on attend et on change de modele
+        try: return get(f"{base}{noms[essai % len(noms)]}:generateContent?key={k}", body)["candidates"][0]["content"]["parts"][0]["text"]
+        except RuntimeError as e: err = e; time.sleep(20 * (essai + 1))
+    raise err
 
 def veille():  # Agent 1 : appels d'offres France (BOAMP) + Europe (TED)
     out, hier = [], (datetime.date.today() - datetime.timedelta(days=2)).isoformat()
