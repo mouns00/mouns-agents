@@ -52,13 +52,30 @@ def lanceur():  # Agent 7 : fait tourner chaque automatisation deja construite e
         out.append(f"### {f.split('/')[1]}\n```\n{txt}\n```")
     return "\n".join(out) or "(aucune automatisation construite pour l'instant)"
 
+def entreprises(ao):  # Agent 8 : pour chaque opportunite, 3 entreprises capables (annuaire public SIRENE, sans cle)
+    rep = llm("Parmi ces appels d'offres, choisis les 5 meilleurs pour un apporteur d'affaires (marche accessible a une PME). "
+              "Reponds UNIQUEMENT en JSON : liste de {\"ao\": \"titre court + lien\", \"activite\": \"2-3 mots pour chercher des entreprises (ex: ambulance, transport sanitaire)\", \"departement\": \"code a 2 chiffres du lieu, sinon 84\"}.\n" + "\n".join(ao[:60]))
+    out = []
+    try: choix = json.loads(rep[rep.index("["): rep.rindex("]") + 1])
+    except Exception: return "(selection illisible)"
+    for c in choix[:5]:
+        try:
+            q = urllib.parse.urlencode({"q": c["activite"], "departement": c["departement"], "etat_administratif": "A", "per_page": 3})
+            rs = get("https://recherche-entreprises.api.gouv.fr/search?" + q)["results"]
+            l = [f"  - {e['nom_complet']} ({e['siege'].get('adresse', '')}) https://annuaire-entreprises.data.gouv.fr/entreprise/{e['siren']}" for e in rs]
+        except Exception as e: l = [f"  - (erreur annuaire: {e})"]
+        out.append(f"* {c['ao']} -> {c['activite']} ({c['departement']})\n" + "\n".join(l))
+    return "\n".join(out)
+
 def main():
     lance = lanceur()
     ao, gh = veille(), idees()
+    ent = entreprises(ao)
     p = CFG["profil"]
     ana = llm(f"""Tu es l'equipe d'agents de Mouns ({p}). En francais simple, sans inventer de faits.
-1) AGENT CORRESPONDANCE : parmi ces appels d'offres, garde les 5 meilleurs pour un apporteur d'affaires paye au succes ; pour chacun, quel type de petite entreprise contacter et pourquoi.
-2) AGENT REDACTION : pour chacun, un message court (5 lignes) a envoyer a cette entreprise (Mouns le validera avant envoi).
+1) AGENT CORRESPONDANCE : voici les 5 meilleurs appels d'offres et des entreprises reelles trouvees dans l'annuaire public ; pour chacun, laquelle contacter en premier et pourquoi.
+2) AGENT REDACTION : pour chacun, un message court (5 lignes) pret a copier, adresse a cette entreprise par son nom : Mouns leur apporte ce marche, prepare le dossier si besoin, et ne touche une commission (3 a 5 %) que si le marche est gagne.
+OPPORTUNITES + ENTREPRISES :\n""" + ent + """
 3) AGENT IDEES : parmi ces projets GitHub, les 3 dont on peut s'inspirer pour gagner de l'argent ; pour chacun : ce qu'il fait, comment l'ameliorer, comment le monetiser, difficulte (1-5), risques legaux.
 4) AGENT CONTROLE : 3 lignes de bilan honnete.
 5) PROPOSITION DU JOUR : choisis UNE idee (parmi le 3) realisable en un seul script Python sans cle API, avec seulement des donnees publiques gratuites, qui produit chaque jour un resultat utile pour gagner de l'argent (liste d'opportunites, analyse...). Termine OBLIGATOIREMENT par un bloc ```json {{"nom": "nom-court-sans-espace", "objectif": "...", "sources": ["url publique"], "sortie": "ce que le script affiche"}} ```.
