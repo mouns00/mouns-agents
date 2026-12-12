@@ -1,0 +1,8 @@
+{
+ "nom": "boamp-veille-locale",
+ "objectif": "Extraire quotidiennement sans cle API les appels d offres publics de transport et nettoyage sur le Vaucluse et les Bouches-du-Rhone pour generer des leads d apport d affaires",
+ "sources": [
+  "https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/boamp/records"
+ ],
+ "sortie": "Liste formatee en console ou fichier texte contenant la date, l acheteur public, l intitule du marche, le departement et le lien BOAMP direct pour chaque opportunite du jour"
+}
