@@ -1,4 +1,4 @@
-"""MOUNS AGENTS v1 - equipe d'agents gratuite (GitHub Actions + GitHub Models, sans cle API).
+"""MOUNS AGENTS v1 - equipe d'agents gratuite (GitHub Actions + Gemini palier gratuit).
 Rien n'est envoye a des tiers : tout finit dans un rapport (issue GitHub) que Mouns valide."""
 import os, json, datetime, urllib.request, urllib.parse, urllib.error
 TOK = os.environ["GITHUB_TOKEN"]; REPO = os.environ["GITHUB_REPOSITORY"]
@@ -12,11 +12,14 @@ def get(url, data=None, headers={}):
     try: return json.loads(t)
     except Exception: raise RuntimeError(f"{url} -> reponse non JSON: {t[:300]!r}")
 
-def llm(prompt):  # GitHub Models : gratuit avec le jeton GitHub
-    r = get("https://models.github.ai/inference/chat/completions",
-            {"model": CFG["modele"], "messages": [{"role": "user", "content": prompt}]},
-            {"Authorization": f"Bearer {TOK}"})
-    return r["choices"][0]["message"]["content"]
+def llm(prompt):  # Google Gemini, palier gratuit (cle gratuite AI Studio dans le secret GEMINI_API_KEY)
+    k = os.environ["GEMINI_API_KEY"]; base = "https://generativelanguage.googleapis.com/v1beta/"
+    body = {"contents": [{"parts": [{"text": prompt}]}]}
+    try: r = get(f"{base}models/{CFG['modele']}:generateContent?key={k}", body)
+    except RuntimeError:  # nom de modele perime : prend le premier modele "flash" disponible
+        ms = [m["name"] for m in get(f"{base}models?key={k}")["models"] if "flash" in m["name"] and "generateContent" in m.get("supportedGenerationMethods", [])]
+        r = get(f"{base}{ms[0]}:generateContent?key={k}", body)
+    return r["candidates"][0]["content"]["parts"][0]["text"]
 
 def veille():  # Agent 1 : appels d'offres France (BOAMP) + Europe (TED)
     out, hier = [], (datetime.date.today() - datetime.timedelta(days=2)).isoformat()
