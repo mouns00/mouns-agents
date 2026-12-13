@@ -1,5 +1,5 @@
 """MOUNS AGENTS v1 - equipe d'agents gratuite (GitHub Actions + Gemini palier gratuit).
-Rien n'est envoye a des tiers : tout finit dans un rapport (issue GitHub) que Mouns valide."""
+L'agent Envoi ecrit lui-meme aux entreprises (Gmail, max 5/jour, jamais 2 fois la meme)."""
 import os, json, datetime, urllib.request, urllib.parse, urllib.error
 TOK = os.environ["GITHUB_TOKEN"]; REPO = os.environ["GITHUB_REPOSITORY"]
 CFG = json.load(open("config.json"))
@@ -12,10 +12,11 @@ def get(url, data=None, headers={}):
     try: return json.loads(t)
     except Exception: raise RuntimeError(f"{url} -> reponse non JSON: {t[:300]!r}")
 
-def llm(prompt):  # Google Gemini, palier gratuit (cle gratuite AI Studio dans le secret GEMINI_API_KEY)
+def llm(prompt, web=False):  # Google Gemini, palier gratuit (cle gratuite AI Studio dans le secret GEMINI_API_KEY)
     import time
     k = os.environ["GEMINI_API_KEY"]; base = "https://generativelanguage.googleapis.com/v1beta/"
     body = {"contents": [{"parts": [{"text": prompt}]}]}
+    if web: body["tools"] = [{"google_search": {}}]  # recherche Google (palier gratuit)
     noms = [f"models/{CFG['modele']}"]
     try: noms += [m["name"] for m in get(f"{base}models?key={k}")["models"] if "flash" in m["name"] and not any(x in m["name"] for x in ("tts", "image", "audio", "live", "embedding"))
                   and "generateContent" in m.get("supportedGenerationMethods", [])]
@@ -60,9 +61,9 @@ def lanceur():  # Agent 7 : fait tourner chaque automatisation deja construite e
 def entreprises(ao):  # Agent 8 : pour chaque opportunite, 3 entreprises capables (annuaire public SIRENE, sans cle)
     rep = llm("Parmi ces appels d'offres, choisis les 5 meilleurs pour un apporteur d'affaires (marche accessible a une PME). "
               "Reponds UNIQUEMENT en JSON : liste de {\"ao\": \"titre court + lien\", \"activite\": \"2-3 mots pour chercher des entreprises (ex: ambulance, transport sanitaire)\", \"departement\": \"code a 2 chiffres du lieu, sinon 84\"}.\n" + "\n".join(ao[:60]))
-    out = []
+    out, cibles = [], []
     try: choix = json.loads(rep[rep.index("["): rep.rindex("]") + 1])
-    except Exception: return "(selection illisible)"
+    except Exception: return "(selection illisible)", []
     for c in choix[:5]:
         try:
             rs = []
@@ -70,15 +71,45 @@ def entreprises(ao):  # Agent 8 : pour chaque opportunite, 3 entreprises capable
                 q = urllib.parse.urlencode({"q": mot, "departement": c["departement"], "etat_administratif": "A", "per_page": 3})
                 rs = get("https://recherche-entreprises.api.gouv.fr/search?" + q)["results"]
                 if rs: break
+            if rs: cibles.append({"ao": c["ao"], "nom": rs[0]["nom_complet"], "siren": rs[0]["siren"], "adresse": rs[0]["siege"].get("adresse", "")})
             l = [f"  - {e['nom_complet']} ({e['siege'].get('adresse', '')}) https://annuaire-entreprises.data.gouv.fr/entreprise/{e['siren']}" for e in rs]
         except Exception as e: l = [f"  - (erreur annuaire: {e})"]
         out.append(f"* {c['ao']} -> {c['activite']} ({c['departement']})\n" + "\n".join(l))
-    return "\n".join(out)
+    return "\n".join(out), cibles
+
+def envoi(cibles):  # Agent 9 : trouve l'e-mail public de l'entreprise et lui ecrit (sans validation)
+    import re, smtplib, email.message
+    u, pw = os.environ.get("GMAIL_USER"), os.environ.get("GMAIL_APP_PASSWORD")
+    if not (u and pw): return "(envoi desactive : ajoute les secrets GMAIL_USER et GMAIL_APP_PASSWORD)"
+    deja = json.load(open("envoyes.json")) if os.path.exists("envoyes.json") else {}
+    out = []
+    for c in cibles:
+        if len(out) >= 5: break
+        if c["siren"] in deja: continue
+        try:
+            r = llm(f"Trouve l'adresse e-mail de contact PUBLIQUE et officielle de l'entreprise {c['nom']} ({c['adresse']}, SIREN {c['siren']}). "
+                    "Reponds seulement : EMAIL: adresse | SOURCE: url ou tu l'as vue. Si tu ne la trouves pas avec certitude, reponds EMAIL: aucun.", web=True)
+            m = re.search(r"EMAIL:\s*([\w.+-]+@[\w-]+\.[\w.-]+)", r)
+            if not m: out.append(f"- {c['nom']} : pas d'e-mail public trouve"); continue
+            to = m.group(1).rstrip(".")
+            txt = llm(f"Ecris un e-mail court (6 lignes max, vouvoiement, sans objet ni signature) de Mouns, apporteur d'affaires en region Sud, a l'entreprise {c['nom']}. "
+                      f"Il leur signale cet appel d'offres public : {c['ao']}. Il peut preparer le dossier de reponse et ne touche une commission (3 a 5 %) que si le marche est gagne. Ne promets rien, n'invente aucun fait.")
+            msg = email.message.EmailMessage()
+            msg["From"], msg["To"], msg["Subject"] = u, to, "Appel d'offres public dans votre secteur"
+            msg.set_content(txt.strip() + "\n\nMouns (Mounir Ouali) - apporteur d'affaires, Avignon\n" + u +
+                            "\n\nVous recevez ce message car votre activite correspond a ce marche public. Repondez STOP pour ne plus etre contacte.")
+            with smtplib.SMTP_SSL("smtp.gmail.com", 465) as s: s.login(u, pw); s.send_message(msg)
+            deja[c["siren"]] = {"nom": c["nom"], "email": to, "date": str(datetime.date.today())}
+            out.append(f"- ENVOYE a {c['nom']} <{to}> ({r.split('SOURCE:')[-1].strip()[:150]})")
+        except Exception as e: out.append(f"- {c['nom']} : erreur {e}")
+    json.dump(deja, open("envoyes.json", "w"), ensure_ascii=False, indent=1)
+    return "\n".join(out) or "(aucune nouvelle entreprise a contacter)"
 
 def main():
     lance = lanceur()
     ao, gh = veille(), idees()
-    ent = entreprises(ao); print(ent)
+    ent, cibles = entreprises(ao); print(ent)
+    env = envoi(cibles); print(env)
     p = CFG["profil"]
     ana = llm(f"""Tu es l'equipe d'agents de Mouns ({p}). En francais simple, sans inventer de faits.
 1) AGENT CORRESPONDANCE : voici les 5 meilleurs appels d'offres et des entreprises reelles trouvees dans l'annuaire public ; pour chacun, laquelle contacter en premier et pourquoi. N'utilise QUE les entreprises de la liste (jamais de nom invente) et recopie leur lien annuaire ; si la liste est vide ou en erreur, ecris-le.
@@ -89,7 +120,7 @@ OPPORTUNITES + ENTREPRISES :\n""" + ent + """
 5) PROPOSITION DU JOUR : choisis UNE idee (parmi le 3) realisable en un seul script Python sans cle API, avec seulement des donnees publiques gratuites, qui produit chaque jour un resultat utile pour gagner de l'argent (liste d'opportunites, analyse...). Termine OBLIGATOIREMENT par un bloc ```json {{"nom": "nom-court-sans-espace", "objectif": "...", "sources": ["url publique"], "sortie": "ce que le script affiche"}} ```.
 APPELS D'OFFRES :\n""" + "\n".join(ao[:60]) + "\nPROJETS GITHUB :\n" + "\n".join(gh))
     corps = ("**Reponds `OK` en commentaire pour tout autoriser** : l'agent Constructeur fabrique la proposition du jour, la teste et l'ajoute aux automatisations qui tournent chaque matin.\n\n"
-             + ana + "\n\n## Entreprises trouvees (annuaire public)\n" + ent + "\n\n## Resultats des automatisations en service\n" + lance + "\n\n---\n<details><summary>Donnees brutes</summary>\n\n" + "\n".join("- " + x for x in ao + gh) + "\n</details>")
+             + ana + "\n\n## Entreprises trouvees (annuaire public)\n" + ent + "\n\n## E-mails envoyes automatiquement\n" + env + "\n\n## Resultats des automatisations en service\n" + lance + "\n\n---\n<details><summary>Donnees brutes</summary>\n\n" + "\n".join("- " + x for x in ao + gh) + "\n</details>")
     get(f"https://api.github.com/repos/{REPO}/issues", {"title": f"Rapport des agents {datetime.date.today()}", "body": corps[:60000]},
         {"Authorization": f"Bearer {TOK}"})
 
