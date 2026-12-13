@@ -77,6 +77,22 @@ def entreprises(ao):  # Agent 8 : pour chaque opportunite, 3 entreprises capable
         out.append(f"* {c['ao']} -> {c['activite']} ({c['departement']})\n" + "\n".join(l))
     return "\n".join(out), cibles
 
+def trouve_email(c):  # cherche le site de l'entreprise (DuckDuckGo, gratuit) et lit l'e-mail affiche dessus
+    import re, html
+    UA = {"User-Agent": "Mozilla/5.0"}
+    lire = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=20).read().decode(errors="ignore")
+    ville = c["adresse"].split()[-1] if c["adresse"] else ""
+    page = lire("https://html.duckduckgo.com/html/?" + urllib.parse.urlencode({"q": f'{c["nom"]} {ville} contact'}))
+    liens = [urllib.parse.unquote(u) for u in re.findall(r'uddg=([^&"]+)', page)]
+    bannis = ("annuaire", "societe.com", "pappers", "pagesjaunes", "verif", "infogreffe", "linkedin", "facebook", "manageo", "kompass", "boamp", "gouv")
+    for u in [l for l in liens if not any(b in l for b in bannis)][:3]:
+        try: t = html.unescape(lire(u))
+        except Exception: continue
+        dom = urllib.parse.urlparse(u).netloc.replace("www.", "")
+        ms = [m for m in re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", t) if not m.lower().endswith((".png", ".jpg", ".webp", ".gif")) and "sentry" not in m and "example" not in m]
+        if ms: return sorted(ms, key=lambda m: dom.split(".")[0] not in m)[0], u
+    return None, None
+
 def envoi(cibles):  # Agent 9 : trouve l'e-mail public de l'entreprise et lui ecrit (sans validation)
     import re, smtplib, email.message
     u, pw = os.environ.get("GMAIL_USER"), os.environ.get("GMAIL_APP_PASSWORD")
@@ -87,11 +103,8 @@ def envoi(cibles):  # Agent 9 : trouve l'e-mail public de l'entreprise et lui ec
         if len(out) >= 5: break
         if c["siren"] in deja: continue
         try:
-            r = llm(f"Trouve l'adresse e-mail de contact PUBLIQUE et officielle de l'entreprise {c['nom']} ({c['adresse']}, SIREN {c['siren']}). "
-                    "Reponds seulement : EMAIL: adresse | SOURCE: url ou tu l'as vue. Si tu ne la trouves pas avec certitude, reponds EMAIL: aucun.", web=True)
-            m = re.search(r"EMAIL:\s*([\w.+-]+@[\w-]+\.[\w.-]+)", r)
-            if not m: out.append(f"- {c['nom']} : pas d'e-mail public trouve"); continue
-            to = m.group(1).rstrip(".")
+            to, src = trouve_email(c)
+            if not to: out.append(f"- {c['nom']} : pas d'e-mail public trouve"); continue
             txt = llm(f"Ecris un e-mail court (6 lignes max, vouvoiement, sans objet ni signature) de Mouns, apporteur d'affaires en region Sud, a l'entreprise {c['nom']}. "
                       f"Il leur signale cet appel d'offres public : {c['ao']}. Il peut preparer le dossier de reponse et ne touche une commission (3 a 5 %) que si le marche est gagne. Ne promets rien, n'invente aucun fait.")
             msg = email.message.EmailMessage()
@@ -100,7 +113,7 @@ def envoi(cibles):  # Agent 9 : trouve l'e-mail public de l'entreprise et lui ec
                             "\n\nVous recevez ce message car votre activite correspond a ce marche public. Repondez STOP pour ne plus etre contacte.")
             with smtplib.SMTP_SSL("smtp.gmail.com", 465) as s: s.login(u, pw); s.send_message(msg)
             deja[c["siren"]] = {"nom": c["nom"], "email": to, "date": str(datetime.date.today())}
-            out.append(f"- ENVOYE a {c['nom']} <{to}> ({r.split('SOURCE:')[-1].strip()[:150]})")
+            out.append(f"- ENVOYE a {c['nom']} <{to}> (vu sur {src})")
         except Exception as e: out.append(f"- {c['nom']} : erreur {e}")
     json.dump(deja, open("envoyes.json", "w"), ensure_ascii=False, indent=1)
     return "\n".join(out) or "(aucune nouvelle entreprise a contacter)"
