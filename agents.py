@@ -68,7 +68,8 @@ def entreprises(ao):  # Agent 8 : pour chaque opportunite, 3 entreprises capable
         try:
             rs = []
             for mot in (c["activite"], c["activite"].split()[0]):  # si rien : mot plus large
-                q = urllib.parse.urlencode({"q": mot, "departement": c["departement"], "etat_administratif": "A", "per_page": 3})
+                q = urllib.parse.urlencode({"q": mot, "departement": c["departement"], "etat_administratif": "A", "per_page": 3,
+                                            "tranche_effectif_salarie": "11,12,21,22,31,32,41,42"})  # 10 a 1999 salaries : ont un site et un e-mail
                 rs = get("https://recherche-entreprises.api.gouv.fr/search?" + q)["results"]
                 if rs: break
             if rs: cibles.append({"ao": c["ao"], "nom": rs[0]["nom_complet"], "siren": rs[0]["siren"], "adresse": rs[0]["siege"].get("adresse", "")})
@@ -82,10 +83,17 @@ def trouve_email(c):  # cherche le site de l'entreprise (DuckDuckGo, gratuit) et
     UA = {"User-Agent": "Mozilla/5.0"}
     lire = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=20).read().decode(errors="ignore")
     ville = c["adresse"].split()[-1] if c["adresse"] else ""
-    page = lire("https://html.duckduckgo.com/html/?" + urllib.parse.urlencode({"q": f'{c["nom"]} {ville} contact'}))
-    liens = [urllib.parse.unquote(u) for u in re.findall(r'uddg=([^&"]+)', page)]
+    q = urllib.parse.quote(f'{c["nom"]} {ville} contact')
+    liens = []
+    for moteur, motif in (("https://html.duckduckgo.com/html/?q=", r'uddg=([^&"]+)'), ("https://www.bing.com/search?q=", r'<h2><a[^>]+href="(https?://[^"]+)"'),
+                          ("https://www.mojeek.com/search?q=", r'<a class="ob" href="(https?://[^"]+)"')):
+        try: liens = [urllib.parse.unquote(u) for u in re.findall(motif, lire(moteur + q))]
+        except Exception: continue
+        print(f"[recherche] {c['nom']} : {moteur[8:30]} -> {len(liens)} liens")
+        if liens: break
     bannis = ("annuaire", "societe.com", "pappers", "pagesjaunes", "verif", "infogreffe", "linkedin", "facebook", "manageo", "kompass", "boamp", "gouv")
-    for u in [l for l in liens if not any(b in l for b in bannis)][:3]:
+    sites = [l for l in liens if not any(b in l for b in bannis)][:3]
+    for u in sites + [urllib.parse.urljoin(x, "/contact") for x in sites[:1]]:
         try: t = html.unescape(lire(u))
         except Exception: continue
         dom = urllib.parse.urlparse(u).netloc.replace("www.", "")
