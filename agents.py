@@ -18,12 +18,12 @@ def llm(prompt, web=False):  # Google Gemini, palier gratuit (cle gratuite AI St
     body = {"contents": [{"parts": [{"text": prompt}]}]}
     if web: body["tools"] = [{"google_search": {}}]  # recherche Google (palier gratuit)
     noms = [f"models/{CFG['modele']}"]
-    try: noms += [m["name"] for m in get(f"{base}models?key={k}")["models"] if "flash" in m["name"] and not any(x in m["name"] for x in ("tts", "image", "audio", "live", "embedding"))
+    try: noms += [m["name"] for m in get(f"{base}models", headers={"x-goog-api-key": k})["models"] if "flash" in m["name"] and not any(x in m["name"] for x in ("tts", "image", "audio", "live", "embedding"))
                   and "generateContent" in m.get("supportedGenerationMethods", [])]
     except Exception: pass
     err = None
     for essai in range(6):  # serveur surcharge (503/429) : on attend et on change de modele
-        try: return get(f"{base}{noms[essai % len(noms)]}:generateContent?key={k}", body)["candidates"][0]["content"]["parts"][0]["text"]
+        try: return get(f"{base}{noms[essai % len(noms)]}:generateContent", body, {"x-goog-api-key": k})["candidates"][0]["content"]["parts"][0]["text"]
         except RuntimeError as e: err = e; time.sleep(20 * (essai + 1))
     raise err
 
