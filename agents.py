@@ -99,13 +99,19 @@ def trouve_email(c):  # cherche le site de l'entreprise (DuckDuckGo, gratuit) et
         except Exception: return l
     liens = [vrai(l) for l in liens]
     bannis = ("bing.com", "annuaire", "societe.com", "pappers", "pagesjaunes", "verif", "infogreffe", "linkedin", "facebook", "manageo", "kompass", "boamp", "gouv")
-    sites = [l for l in liens if not any(b in l for b in bannis)][:3]
-    for u in sites + [urllib.parse.urljoin(x, "/contact") for x in sites[:1]]:
-        try: t = html.unescape(lire(u))
-        except Exception: continue
-        dom = urllib.parse.urlparse(u).netloc.replace("www.", "")
-        ms = [m for m in re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", t) if not m.lower().endswith((".png", ".jpg", ".webp", ".gif")) and "sentry" not in m and "example" not in m]
-        if ms: return sorted(ms, key=lambda m: dom.split(".")[0] not in m)[0], u
+    import unicodedata
+    norm = lambda x: unicodedata.normalize("NFKD", x).encode("ascii", "ignore").decode().lower()
+    generiques = {"societe", "entreprise", "nettoyage", "transport", "transports", "services", "service", "france", "groupe", "production", "logistique", "professionnels", "national", "institut"}
+    mots = [m for m in re.findall(r"[a-z0-9]{4,}", norm(c["nom"])) if m not in generiques]
+    for l in liens:  # regle stricte : site en .fr dont le nom contient un mot du nom de l'entreprise
+        dom = urllib.parse.urlparse(l).netloc.lower().replace("www.", "")
+        if not dom.endswith(".fr") or any(b in dom for b in bannis) or not any(m in dom.replace("-", "") for m in mots): continue
+        for u in (l, f"https://{dom}/contact", f"https://{dom}/"):
+            try: t = html.unescape(lire(u))
+            except Exception: continue
+            ms = [m for m in re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", t) if m.lower().endswith("@" + dom) or m.lower().endswith("." + dom)]
+            if ms: return ms[0], u
+        break
     return None, None
 
 def envoi(cibles):  # Agent 9 : trouve l'e-mail public de l'entreprise et lui ecrit (sans validation)
