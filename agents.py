@@ -24,7 +24,7 @@ def llm(prompt, web=False):  # Google Gemini, palier gratuit (cle gratuite AI St
     err = None
     for essai in range(6):  # serveur surcharge (503/429) : on attend et on change de modele
         try: return get(f"{base}{noms[essai % len(noms)]}:generateContent", body, {"x-goog-api-key": k})["candidates"][0]["content"]["parts"][0]["text"]
-        except RuntimeError as e: err = e; time.sleep(20 * (essai + 1))
+        except Exception as e: err = e; time.sleep(20 * (essai + 1))  # surcharge ou delai depasse
     raise err
 
 def veille():  # Agent 1 : appels d'offres France (BOAMP) + Europe (TED)
