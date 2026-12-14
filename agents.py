@@ -111,6 +111,7 @@ def trouve_email(c):  # cherche le site de l'entreprise (DuckDuckGo, gratuit) et
 def envoi(cibles):  # Agent 9 : trouve l'e-mail public de l'entreprise et lui ecrit (sans validation)
     import re, smtplib, email.message
     u, pw = os.environ.get("GMAIL_USER"), os.environ.get("GMAIL_APP_PASSWORD")
+    if not CFG.get("envoi_actif"): return "(envoi en pause : adresses pas assez fiables)"
     if not (u and pw): return "(envoi desactive : ajoute les secrets GMAIL_USER et GMAIL_APP_PASSWORD)"
     deja = json.load(open("envoyes.json")) if os.path.exists("envoyes.json") else {}
     out = []
