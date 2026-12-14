@@ -123,7 +123,7 @@ def envoi(cibles):  # Agent 9 : trouve l'e-mail public de l'entreprise et lui ec
     deja = json.load(open("envoyes.json")) if os.path.exists("envoyes.json") else {}
     out = []
     for c in cibles:
-        if len(out) >= 5: break
+        if sum("ENVOYE" in o for o in out) >= 5 or len(out) >= 25: break  # 5 envois max, 25 essais max
         if c["siren"] in deja: continue
         try:
             to, src = trouve_email(c)
