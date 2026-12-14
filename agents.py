@@ -60,19 +60,20 @@ def lanceur():  # Agent 7 : fait tourner chaque automatisation deja construite e
 
 def entreprises(ao):  # Agent 8 : pour chaque opportunite, 3 entreprises capables (annuaire public SIRENE, sans cle)
     rep = llm("Parmi ces appels d'offres, choisis les 5 meilleurs pour un apporteur d'affaires (marche accessible a une PME). "
-              "Reponds UNIQUEMENT en JSON : liste de {\"ao\": \"titre court + lien\", \"activite\": \"2-3 mots pour chercher des entreprises (ex: ambulance, transport sanitaire)\", \"departement\": \"code a 2 chiffres du lieu, sinon 84\"}.\n" + "\n".join(ao[:60]))
+              "Reponds UNIQUEMENT en JSON : liste de {\"ao\": \"titre court + lien\", \"activite\": \"2-3 mots pour chercher des entreprises (ex: ambulance, transport sanitaire)\", \"departement\": \"code a 2 chiffres du lieu, sinon 84\", \"naf\": \"code NAF officiel des entreprises qui font ce travail, format 81.21Z\"}.\n" + "\n".join(ao[:60]))
     out, cibles = [], []
     try: choix = json.loads(rep[rep.index("["): rep.rindex("]") + 1])
     except Exception: return "(selection illisible)", []
     for c in choix[:5]:
         try:
             rs = []
-            for mot in (c["activite"], c["activite"].split()[0]):  # si rien : mot plus large
-                q = urllib.parse.urlencode({"q": mot, "departement": c["departement"], "etat_administratif": "A", "per_page": 3,
-                                            "tranche_effectif_salarie": "11,12,21,22,31,32,41,42"})  # 10 a 1999 salaries : ont un site et un e-mail
-                rs = get("https://recherche-entreprises.api.gouv.fr/search?" + q)["results"]
+            base = {"departement": c["departement"], "etat_administratif": "A", "per_page": 5, "tranche_effectif_salarie": "11,12,21,22,31,32,41,42"}
+            essais = ([{"activite_principale": c["naf"]}] if c.get("naf") else []) + [{"q": c["activite"]}, {"q": c["activite"].split()[0]}]
+            for e in essais:  # d'abord le code NAF officiel (le bon metier), sinon mot-cle
+                try: rs = get("https://recherche-entreprises.api.gouv.fr/search?" + urllib.parse.urlencode({**base, **e}))["results"]
+                except Exception: rs = []
                 if rs: break
-            if rs: cibles.append({"ao": c["ao"], "nom": rs[0]["nom_complet"], "siren": rs[0]["siren"], "adresse": rs[0]["siege"].get("adresse", "")})
+            cibles += [{"ao": c["ao"], "nom": x["nom_complet"], "siren": x["siren"], "adresse": x["siege"].get("adresse", "")} for x in rs]
             l = [f"  - {e['nom_complet']} ({e['siege'].get('adresse', '')}) https://annuaire-entreprises.data.gouv.fr/entreprise/{e['siren']}" for e in rs]
         except Exception as e: l = [f"  - (erreur annuaire: {e})"]
         out.append(f"* {c['ao']} -> {c['activite']} ({c['departement']})\n" + "\n".join(l))
