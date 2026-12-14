@@ -91,7 +91,14 @@ def trouve_email(c):  # cherche le site de l'entreprise (DuckDuckGo, gratuit) et
         except Exception: continue
         print(f"[recherche] {c['nom']} : {moteur[8:30]} -> {len(liens)} liens")
         if liens: break
-    bannis = ("annuaire", "societe.com", "pappers", "pagesjaunes", "verif", "infogreffe", "linkedin", "facebook", "manageo", "kompass", "boamp", "gouv")
+    import base64
+    def vrai(l):  # Bing cache le vrai lien dans u=a1<base64>
+        if "bing.com/ck/a" not in l: return l
+        u = urllib.parse.parse_qs(urllib.parse.urlparse(html.unescape(l)).query).get("u", [""])[0][2:]
+        try: return base64.urlsafe_b64decode(u + "=" * (-len(u) % 4)).decode()
+        except Exception: return l
+    liens = [vrai(l) for l in liens]
+    bannis = ("bing.com", "annuaire", "societe.com", "pappers", "pagesjaunes", "verif", "infogreffe", "linkedin", "facebook", "manageo", "kompass", "boamp", "gouv")
     sites = [l for l in liens if not any(b in l for b in bannis)][:3]
     for u in sites + [urllib.parse.urljoin(x, "/contact") for x in sites[:1]]:
         try: t = html.unescape(lire(u))
