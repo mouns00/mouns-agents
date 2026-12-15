@@ -29,7 +29,7 @@ jobs:
           npm i -g @google/gemini-cli
           MISSION="$INPUT_MISSION"
           [ -z "$MISSION" ] && MISSION="Lis le dernier rapport des agents (gh issue list --search 'Rapport des agents'), config.json et agents.py. Choisis les 3 opportunites qui peuvent rapporter le plus vite a Mouns (Fact Sante M&A, apporteur d'affaires PME, Avignon) et, pour chacune, prepare l'action concrete (message, reponse a l'appel d'offres, prix). N'envoie rien toi-meme."
-          gemini -m gemini-2.5-flash --yolo -p "$MISSION Ecris le resultat en francais dans le fichier rapport-ruflo.md."
+          gemini -m gemini-flash-latest --yolo -p "$MISSION Ecris le resultat en francais dans le fichier rapport-ruflo.md."
       - name: Publier le rapport
         if: env.GEMINI_API_KEY != ''
         run: |
