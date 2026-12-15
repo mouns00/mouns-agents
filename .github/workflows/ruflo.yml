@@ -1,0 +1,37 @@
+name: Equipe Ruflo (Claude)
+on:
+  schedule: [{cron: "41 6 * * *"}]   # chaque matin ~7h41 heure de Paris, apres agents.yml
+  workflow_dispatch:
+    inputs:
+      mission: {description: "Mission pour l'equipe (vide = mission du jour)", required: false}
+permissions: {contents: write, issues: write}
+concurrency: {group: ruflo}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      GH_TOKEN: ${{ github.token }}
+      INPUT_MISSION: ${{ github.event.inputs.mission }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cle absente -> on s'arrete
+        if: env.ANTHROPIC_API_KEY == ''
+        run: echo "Ajoute le secret ANTHROPIC_API_KEY pour activer l'equipe Ruflo." && exit 0
+      - uses: actions/setup-node@v4
+        if: env.ANTHROPIC_API_KEY != ''
+        with: {node-version: 20}
+      - name: Lancer l'equipe Ruflo
+        if: env.ANTHROPIC_API_KEY != ''
+        run: |
+          npm i -g @anthropic-ai/claude-code ruflo@latest
+          ruflo init --force >/dev/null 2>&1 || true
+          MISSION="$INPUT_MISSION"
+          [ -z "$MISSION" ] && MISSION="Lis le dernier rapport des agents (gh issue list --search 'Rapport des agents'), config.json et agents.py. Choisis les 3 opportunites qui peuvent rapporter le plus vite a Mouns (Fact Sante M&A, apporteur d'affaires PME, Avignon) et, pour chacune, prepare l'action concrete (message, reponse a l'appel d'offres, prix). N'envoie rien toi-meme."
+          claude -p "$MISSION Ecris le resultat en francais dans le fichier rapport-ruflo.md." \
+            --max-turns 25 --allowedTools "Read,Write,Glob,Grep,Bash(gh issue list:*),Bash(gh issue view:*),mcp__claude-flow__*"
+      - name: Publier le rapport
+        if: env.ANTHROPIC_API_KEY != ''
+        run: |
+          [ -f rapport-ruflo.md ] && gh issue create --title "Rapport Ruflo $(date +%d/%m)" --body-file rapport-ruflo.md || echo "Pas de rapport."
